@@ -1,0 +1,817 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null && (
+        request.auth.uid == "A4x3C68w2tSp65CplZgxEflCeVh1" ||
+        request.auth.token.email == 'alya.korobeynikova99@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function validStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // =========================================================================
+    // 1. GODOT-ПРАКТИКУМ (сохранено без изменений)
+    // =========================================================================
+
+    rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null && request.auth.uid == "A4x3C68w2tSp65CplZgxEflCeVh1";
+    }
+
+    function validStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Конфигурация, тесты, вопросы, группы и ВСЕ оценки в ведомости — меняет ТОЛЬКО преподаватель
+    match /godot_test_config/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Таймер класса — меняет ТОЛЬКО преподаватель
+    match /system/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Сессии тестирования: после завершения менять оценку или удалять может ТОЛЬКО преподаватель
+    match /godot_test_sessions/{docId} {
+      allow read: if true;
+      allow delete: if isAdmin();
+      allow create: if isAdmin() || (
+        request.resource.data.status == 'in_progress' &&
+        request.resource.data.violationsCount == 0 &&
+        request.resource.data.score == null &&
+        request.resource.data.percentage == null &&
+        request.resource.data.gradeLabel == null &&
+        !('manualGrade5' in request.resource.data) &&
+        !('gradeEditedByTeacher' in request.resource.data) &&
+        validStr(request.resource.data.studentName, 1, 160) &&
+        validStr(request.resource.data.group, 1, 80) &&
+        request.resource.data.totalQuestions is int &&
+        request.resource.data.totalQuestions > 0 &&
+        request.resource.data.totalQuestions <= 200
+      );
+      allow update: if isAdmin() || (
+        resource.data.status != 'completed' &&
+        request.resource.data.studentName == resource.data.studentName &&
+        request.resource.data.group == resource.data.group &&
+        request.resource.data.testId == resource.data.testId &&
+        request.resource.data.totalQuestions == resource.data.totalQuestions &&
+        request.resource.data.violationsCount is int &&
+        request.resource.data.violationsCount >= resource.data.violationsCount &&
+        !('manualGrade5' in request.resource.data) &&
+        !('gradeEditedByTeacher' in request.resource.data) &&
+        (
+          (
+            request.resource.data.status in ['in_progress', 'violation_paused'] &&
+            request.resource.data.score == resource.data.score &&
+            request.resource.data.percentage == resource.data.percentage &&
+            request.resource.data.gradeLabel == resource.data.gradeLabel
+          ) ||
+          (
+            request.resource.data.status == 'completed' &&
+            request.resource.data.score is int &&
+            request.resource.data.score >= 0 &&
+            request.resource.data.score <= resource.data.totalQuestions &&
+            request.resource.data.percentage is int &&
+            request.resource.data.percentage >= 0 &&
+            request.resource.data.percentage <= 100
+          )
+        )
+      );
+    }
+
+    match /godot_test_violations/{docId} {
+      allow read: if true;
+      allow create: if isAdmin() || (
+        validStr(request.resource.data.sessionId, 1, 120) &&
+        validStr(request.resource.data.studentName, 1, 160) &&
+        validStr(request.resource.data.group, 1, 80) &&
+        validStr(request.resource.data.label, 1, 300)
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    // Сдача работ: студент может только отправить работу со статусом 'pending' и без оценки
+    match /godot_lab_submissions/{docId} {
+      allow read: if true;
+      allow delete: if isAdmin();
+      allow create: if isAdmin() || (
+        request.resource.data.status == 'pending' &&
+        request.resource.data.assignedGrade == null &&
+        request.resource.data.teacherComment == '' &&
+        request.resource.data.reviewedAtMs == null &&
+        validStr(request.resource.data.studentName, 1, 160) &&
+        validStr(request.resource.data.group, 1, 80) &&
+        validStr(request.resource.data.workKey, 1, 80) &&
+        validStr(request.resource.data.workLabel, 1, 120) &&
+        validStr(request.resource.data.submissionUrl, 1, 500)
+      );
+      allow update: if isAdmin() || (
+        resource.data.status != 'graded' &&
+        request.resource.data.group == resource.data.group &&
+        request.resource.data.studentName == resource.data.studentName &&
+        request.resource.data.workKey == resource.data.workKey &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.assignedGrade == null &&
+        request.resource.data.teacherComment == '' &&
+        request.resource.data.reviewedAtMs == null &&
+        validStr(request.resource.data.submissionUrl, 1, 500)
+      );
+    }
+
+    match /godot_bonus_submissions/{docId} {
+      allow read: if true;
+      allow create: if isAdmin() || (
+        validStr(request.resource.data.studentName, 1, 160) &&
+        validStr(request.resource.data.group, 1, 80) &&
+        request.resource.data.kind in ['quiz', 'project'] &&
+        (!('score' in request.resource.data) || (
+          request.resource.data.score is int &&
+          request.resource.data.score >= 0 &&
+          request.resource.data.score <= 5
+        ))
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    match /godot_wheel_spins/{docId} {
+      allow read: if true;
+      allow create: if isAdmin() || (
+        validStr(request.resource.data.uid, 1, 160) &&
+        validStr(request.resource.data.userName, 1, 200) &&
+        validStr(request.resource.data.labName, 1, 80) &&
+        request.resource.data.won is bool
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    match /godot_wheel_limits/{docId} {
+      allow read: if true;
+      allow create: if isAdmin() || (
+        request.resource.data.uid == docId &&
+        request.resource.data.count is int &&
+        request.resource.data.count >= 1 &&
+        request.resource.data.count <= 3
+      );
+      allow update: if isAdmin() || (
+        request.resource.data.uid == docId &&
+        request.resource.data.count is int &&
+        request.resource.data.count >= 1 &&
+        request.resource.data.count <= 3 &&
+        (
+          (
+            request.resource.data.dateKey == resource.data.dateKey &&
+            request.resource.data.count > resource.data.count &&
+            request.resource.data.maxDateKey >= resource.data.maxDateKey
+          ) ||
+          (
+            request.resource.data.dateKey > resource.data.maxDateKey &&
+            request.resource.data.count == 1
+          )
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /godot_wheel_time_probe/{docId} {
+      allow read: if true;
+      allow create, update: if isAdmin() || (
+        request.resource.data.uid == docId &&
+        request.resource.data.ping == request.time
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Аккаунты студентов: чужой или уже занятый пароль перезаписать нельзя
+    match /godot_student_accounts/{docId} {
+      allow read: if true;
+      allow create: if isAdmin() || (
+        !exists(/databases/$(database)/documents/godot_student_accounts/$(docId)) &&
+        request.resource.data.id == docId &&
+        validStr(request.resource.data.group, 1, 80) &&
+        validStr(request.resource.data.studentName, 1, 160) &&
+        validStr(request.resource.data.passwordHash, 16, 256) &&
+        validStr(request.resource.data.salt, 8, 128)
+      );
+      allow update: if isAdmin() || (
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.group == resource.data.group &&
+        request.resource.data.studentName == resource.data.studentName &&
+        request.resource.data.passwordHash == resource.data.passwordHash &&
+        request.resource.data.salt == resource.data.salt &&
+        request.resource.data.createdAtMs == resource.data.createdAtMs
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /godot_password_reset_requests/{docId} {
+      allow read: if true;
+      allow create, update: if isAdmin() || (
+        request.resource.data.accountId == docId &&
+        validStr(request.resource.data.group, 1, 80) &&
+        validStr(request.resource.data.studentName, 1, 160)
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /feedback-godot/{docId} {
+      allow read: if true;
+      allow create: if isAdmin() || (
+        validStr(request.resource.data.studentName, 1, 200) &&
+        validStr(request.resource.data.feedback, 1, 2000)
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    function isValidAttId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 240 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidStudentAttendanceRecord(recordId) {
+      let data = request.resource.data;
+      let sessPath = /databases/$(database)/documents/godot_attendance_sessions/$(data.sessionId);
+      return isValidAttId(recordId) &&
+        data.keys().hasAll([
+          'id', 'sessionId', 'group', 'primaryStudent', 'students',
+          'status', 'source', 'checkedAtMs', 'deviceType', 'codeVerified', 'ipMatched'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'sessionId', 'group', 'primaryStudent', 'partnerStudent', 'students',
+          'status', 'source', 'checkedAtMs', 'deviceType', 'codeVerified', 'ipMatched'
+        ]) &&
+        data.id == recordId &&
+        validStr(data.sessionId, 4, 120) &&
+        validStr(data.group, 1, 80) &&
+        validStr(data.primaryStudent, 1, 160) &&
+        (!('partnerStudent' in data) || data.partnerStudent == null || (
+          validStr(data.partnerStudent, 1, 160) &&
+          data.partnerStudent != data.primaryStudent
+        )) &&
+        data.students is list &&
+        data.students.size() >= 1 &&
+        data.students.size() <= 2 &&
+        data.students[0] is string &&
+        data.students[0] == data.primaryStudent &&
+        (
+          data.students.size() == 1 ||
+          (data.students[1] is string &&
+           data.students[1] != data.primaryStudent &&
+           validStr(data.students[1], 1, 160))
+        ) &&
+        data.source == 'student_pc' &&
+        data.status in ['present', 'late'] &&
+        data.deviceType == 'desktop' &&
+        data.codeVerified is bool &&
+        data.ipMatched is bool &&
+        data.checkedAtMs is int &&
+        exists(sessPath) &&
+        get(sessPath).data.status == 'active' &&
+        get(sessPath).data.group == data.group &&
+        request.time.toMillis() <= get(sessPath).data.endsAtMs + 60000 &&
+        (!get(sessPath).data.requireCode || data.codeVerified == true) &&
+        (!get(sessPath).data.restrictToCollegeIp || data.ipMatched == true);
+    }
+
+    match /godot_attendance_sessions/{sessionId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /godot_attendance_secrets/{sessionId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /godot_attendance_records/{recordId} {
+      allow read: if true;
+      allow create: if isAdmin() || isValidStudentAttendanceRecord(recordId);
+      allow update, delete: if isAdmin();
+    }
+
+    // Архивы сдаваемых лабораторных (.zip): скачивать и удалять может ТОЛЬКО преподаватель
+    match /godot_lab_archives/{subId} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin() || (
+        (!exists(/databases/$(database)/documents/godot_lab_submissions/$(subId)) ||
+         get(/databases/$(database)/documents/godot_lab_submissions/$(subId)).data.status != 'graded') &&
+        request.resource.data.keys().hasAll([
+          'submissionId', 'group', 'studentName', 'workKey', 'fileName',
+          'chunkCount', 'base64Length', 'byteSize', 'uploadedAtMs'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'submissionId', 'group', 'studentName', 'workKey', 'fileName',
+          'chunkCount', 'base64Length', 'byteSize', 'uploadedAtMs'
+        ]) &&
+        request.resource.data.submissionId == subId &&
+        validStr(request.resource.data.group, 1, 80) &&
+        validStr(request.resource.data.studentName, 1, 160) &&
+        validStr(request.resource.data.workKey, 1, 80) &&
+        validStr(request.resource.data.fileName, 1, 200) &&
+        request.resource.data.chunkCount is int &&
+        request.resource.data.chunkCount >= 1 &&
+        request.resource.data.chunkCount <= 10 &&
+        request.resource.data.base64Length is int &&
+        request.resource.data.base64Length > 0 &&
+        request.resource.data.base64Length <= 5000000 &&
+        request.resource.data.byteSize is int &&
+        request.resource.data.byteSize > 0 &&
+        request.resource.data.byteSize <= 4000000 &&
+        request.resource.data.uploadedAtMs is int
+      );
+    }
+
+    match /godot_lab_archive_chunks/{chunkId} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin() || (
+        validStr(request.resource.data.submissionId, 8, 240) &&
+        chunkId == request.resource.data.submissionId + '__' + string(request.resource.data.index) &&
+        (!exists(/databases/$(database)/documents/godot_lab_submissions/$(request.resource.data.submissionId)) ||
+         get(/databases/$(database)/documents/godot_lab_submissions/$(request.resource.data.submissionId)).data.status != 'graded') &&
+        request.resource.data.keys().hasAll(['submissionId', 'index', 'data']) &&
+        request.resource.data.keys().hasOnly(['submissionId', 'index', 'data']) &&
+        request.resource.data.index is int &&
+        request.resource.data.index >= 0 &&
+        request.resource.data.index < 10 &&
+        request.resource.data.data is string &&
+        request.resource.data.data.size() > 0 &&
+        request.resource.data.data.size() <= 600000
+      );
+    }
+
+    // Очередь на сдачу индивидуального проекта (1 или 2 студента): порядок сортирует преподаватель
+    function isValidDefenseAuthors(data) {
+      return data.authors is list &&
+        data.authors.size() >= 1 &&
+        data.authors.size() <= 2 &&
+        data.authors[0] is string &&
+        data.authors[0] == data.primaryStudent &&
+        (
+          data.authors.size() == 1 ||
+          (data.authors[1] is string &&
+           data.authors[1] != data.primaryStudent &&
+           validStr(data.authors[1], 1, 160))
+        ) &&
+        (data.partnerStudent == null || (
+          validStr(data.partnerStudent, 1, 160) &&
+          data.partnerStudent != data.primaryStudent
+        ));
+    }
+
+    match /godot_project_defense_queue/{entryId} {
+      allow read: if true;
+      allow delete: if isAdmin();
+      allow create: if isAdmin() || (
+        request.resource.data.keys().hasAll([
+          'id', 'group', 'primaryStudent', 'partnerStudent', 'authors',
+          'projectTitle', 'note', 'orderIndex', 'scheduledTimeLabel',
+          'status', 'createdAtMs', 'updatedAtMs'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'id', 'group', 'primaryStudent', 'partnerStudent', 'authors',
+          'projectTitle', 'note', 'orderIndex', 'scheduledTimeLabel',
+          'status', 'createdAtMs', 'updatedAtMs'
+        ]) &&
+        request.resource.data.id == entryId &&
+        validStr(request.resource.data.group, 1, 80) &&
+        validStr(request.resource.data.primaryStudent, 1, 160) &&
+        isValidDefenseAuthors(request.resource.data) &&
+        validStr(request.resource.data.projectTitle, 2, 160) &&
+        request.resource.data.note is string &&
+        request.resource.data.note.size() <= 300 &&
+        request.resource.data.scheduledTimeLabel == '' &&
+        request.resource.data.status == 'waiting' &&
+        request.resource.data.orderIndex is int &&
+        request.resource.data.orderIndex >= 0 &&
+        request.resource.data.createdAtMs is int &&
+        request.resource.data.updatedAtMs is int
+      );
+      allow update: if isAdmin() || (
+        resource.data.status == 'waiting' &&
+        request.resource.data.keys().hasAll([
+          'id', 'group', 'primaryStudent', 'partnerStudent', 'authors',
+          'projectTitle', 'note', 'orderIndex', 'scheduledTimeLabel',
+          'status', 'createdAtMs', 'updatedAtMs'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'id', 'group', 'primaryStudent', 'partnerStudent', 'authors',
+          'projectTitle', 'note', 'orderIndex', 'scheduledTimeLabel',
+          'status', 'createdAtMs', 'updatedAtMs'
+        ]) &&
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.group == resource.data.group &&
+        request.resource.data.primaryStudent == resource.data.primaryStudent &&
+        request.resource.data.orderIndex == resource.data.orderIndex &&
+        request.resource.data.scheduledTimeLabel == resource.data.scheduledTimeLabel &&
+        request.resource.data.status == 'waiting' &&
+        request.resource.data.createdAtMs == resource.data.createdAtMs &&
+        isValidDefenseAuthors(request.resource.data) &&
+        validStr(request.resource.data.projectTitle, 2, 160) &&
+        request.resource.data.note is string &&
+        request.resource.data.note.size() <= 300 &&
+        request.resource.data.updatedAtMs is int
+      );
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
+    // =========================================================================
+    // 2. ВВЕДЕНИЕ В СПЕЦИАЛЬНОСТЬ (it_* коллекции)
+    // =========================================================================
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isStudentUid(uid) {
+      return uid is string && uid.size() >= 10 && uid.size() <= 128 && uid.matches('^stu_[a-f0-9_]+$');
+    }
+
+    function isValidConfigId(configId) {
+      return isValidId(configId) && configId in [
+        'roster',
+        'tests',
+        'questions',
+        'modules',
+        'project_guide',
+        'gradebook',
+        'timer',
+        'wheel'
+      ];
+    }
+
+    function isValidCourseConfig(data) {
+      return data.keys().hasAll(['updatedAt'])
+        && data.keys().hasOnly([
+          'updatedAt', 'groups', 'tests', 'questions', 'modules',
+          'semesterTitle', 'slidesRange', 'pitchDuration', 'overview', 'teacherNote',
+          'labsRequirements', 'groupDates',
+          'semesterLabel', 'labsCount', 'attendanceThreshold', 'midtermTestId', 'midtermEnabled', 'midtermLabel', 'finalTestId', 'records',
+          'active', 'endsAtMs', 'goals',
+          'status', 'spinId', 'targetTopicId', 'targetAngleDeg', 'startedAtMs', 'closedTopicIds', 'activeLessonTopicId', 'updatedAtMs'
+        ])
+        && data.updatedAt is timestamp
+        && (!('groups' in data) || (data.groups is list && data.groups.size() <= 50))
+        && (!('tests' in data) || (data.tests is list && data.tests.size() <= 50))
+        && (!('questions' in data) || (data.questions is list && data.questions.size() <= 300))
+        && (!('modules' in data) || (data.modules is list && data.modules.size() <= 40))
+        && (!('semesterTitle' in data) || (data.semesterTitle is string && data.semesterTitle.size() <= 200))
+        && (!('slidesRange' in data) || (data.slidesRange is string && data.slidesRange.size() <= 80))
+        && (!('pitchDuration' in data) || (data.pitchDuration is string && data.pitchDuration.size() <= 120))
+        && (!('overview' in data) || (data.overview is string && data.overview.size() <= 2000))
+        && (!('teacherNote' in data) || (data.teacherNote is string && data.teacherNote.size() <= 2000))
+        && (!('labsRequirements' in data) || (data.labsRequirements is list && data.labsRequirements.size() <= 30))
+        && (!('groupDates' in data) || data.groupDates is map)
+        && (!('semesterLabel' in data) || (data.semesterLabel is string && data.semesterLabel.size() <= 200))
+        && (!('labsCount' in data) || (data.labsCount is number && data.labsCount >= 1 && data.labsCount <= 30))
+        && (!('attendanceThreshold' in data) || (data.attendanceThreshold is number && data.attendanceThreshold >= 0 && data.attendanceThreshold <= 100))
+        && (!('midtermTestId' in data) || (data.midtermTestId is string && data.midtermTestId.size() <= 128))
+        && (!('midtermEnabled' in data) || data.midtermEnabled is bool)
+        && (!('midtermLabel' in data) || (data.midtermLabel is string && data.midtermLabel.size() <= 120))
+        && (!('finalTestId' in data) || (data.finalTestId is string && data.finalTestId.size() <= 128))
+        && (!('records' in data) || data.records is map)
+        && (!('active' in data) || data.active is bool)
+        && (!('endsAtMs' in data) || data.endsAtMs is number)
+        && (!('goals' in data) || (data.goals is list && data.goals.size() <= 20))
+        && (!('status' in data) || data.status in ['idle', 'spinning', 'candidate', 'confirmed'])
+        && (!('spinId' in data) || (data.spinId is string && data.spinId.size() <= 128))
+        && (!('targetTopicId' in data) || data.targetTopicId == null || (data.targetTopicId is string && data.targetTopicId.size() <= 32))
+        && (!('targetAngleDeg' in data) || data.targetAngleDeg is number)
+        && (!('startedAtMs' in data) || data.startedAtMs is number)
+        && (!('closedTopicIds' in data) || (data.closedTopicIds is list && data.closedTopicIds.size() <= 50))
+        && (!('activeLessonTopicId' in data) || data.activeLessonTopicId == null || (data.activeLessonTopicId is string && data.activeLessonTopicId.size() <= 32))
+        && (!('updatedAtMs' in data) || data.updatedAtMs is number);
+    }
+
+    function isValidTestSession(data) {
+      return data.keys().hasAll([
+          'id', 'studentName', 'group', 'testId', 'testTitle',
+          'status', 'currentQuestion', 'totalQuestions', 'answeredCount',
+          'violationsCount', 'violations', 'startedAtMs', 'updatedAtMs'
+        ])
+        && data.keys().hasOnly([
+          'id', 'studentName', 'group', 'studentUid', 'testId', 'testTitle',
+          'durationMinutes', 'deadlineMs', 'timedOut', 'status',
+          'currentQuestion', 'totalQuestions', 'answeredCount',
+          'violationsCount', 'violations', 'score', 'percentage',
+          'gradeLabel', 'startedAtMs', 'updatedAtMs', 'completedAtMs',
+          'sectionBreakdown', 'details'
+        ])
+        && isValidId(data.id)
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && data.group is string && data.group.size() >= 1 && data.group.size() <= 120
+        && (!('studentUid' in data) || data.studentUid == null || (data.studentUid is string && data.studentUid.size() <= 128))
+        && data.testId is string && data.testId.size() >= 1 && data.testId.size() <= 128
+        && data.testTitle is string && data.testTitle.size() >= 1 && data.testTitle.size() <= 200
+        && (!('durationMinutes' in data) || (data.durationMinutes is number && data.durationMinutes >= 1 && data.durationMinutes <= 180))
+        && (!('deadlineMs' in data) || data.deadlineMs == null || data.deadlineMs is number)
+        && (!('timedOut' in data) || data.timedOut is bool)
+        && data.status in ['in_progress', 'violation_paused', 'completed']
+        && data.currentQuestion is number && data.currentQuestion >= 1 && data.currentQuestion <= 300
+        && data.totalQuestions is number && data.totalQuestions >= 1 && data.totalQuestions <= 300
+        && data.answeredCount is number && data.answeredCount >= 0 && data.answeredCount <= 300
+        && data.violationsCount is number && data.violationsCount >= 0 && data.violationsCount <= 500
+        && data.violations is list && data.violations.size() <= 100
+        && (!('score' in data) || data.score == null || (data.score is number && data.score >= 0 && data.score <= 300))
+        && (!('percentage' in data) || data.percentage == null || (data.percentage is number && data.percentage >= 0 && data.percentage <= 100))
+        && (!('gradeLabel' in data) || data.gradeLabel == null || (data.gradeLabel is string && data.gradeLabel.size() <= 80))
+        && data.startedAtMs is number
+        && data.updatedAtMs is number
+        && (!('completedAtMs' in data) || data.completedAtMs == null || data.completedAtMs is number)
+        && (!('sectionBreakdown' in data) || (data.sectionBreakdown is list && data.sectionBreakdown.size() <= 30))
+        && (!('details' in data) || (data.details is list && data.details.size() <= 300));
+    }
+
+    function isValidTestViolation(data) {
+      return data.keys().hasAll(['id', 'sessionId', 'studentName', 'group', 'type', 'label', 'questionNumber', 'timestamp', 'createdAtMs'])
+        && data.keys().hasOnly(['id', 'sessionId', 'studentName', 'group', 'type', 'label', 'questionNumber', 'timestamp', 'createdAtMs'])
+        && isValidId(data.id)
+        && isValidId(data.sessionId)
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && data.group is string && data.group.size() >= 1 && data.group.size() <= 120
+        && data.type in ['visibility_hidden', 'window_blur', 'fullscreen_exit', 'context_menu', 'devtools_shortcut']
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 200
+        && data.questionNumber is number && data.questionNumber >= 1 && data.questionNumber <= 300
+        && data.timestamp is string && data.timestamp.size() <= 40
+        && data.createdAtMs is number;
+    }
+
+    function isValidStudentAccount(data) {
+      return data.keys().hasAll([
+          'id', 'group', 'studentName', 'passwordHash', 'salt',
+          'resetPending', 'resetNote', 'resetRequestedAtMs', 'updatedAtMs'
+        ])
+        && data.keys().hasOnly([
+          'id', 'group', 'studentName', 'passwordHash', 'salt',
+          'resetPending', 'resetNote', 'resetRequestedAtMs', 'updatedAtMs', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.group is string && data.group.size() >= 1 && data.group.size() <= 120
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && data.passwordHash is string && data.passwordHash.size() <= 128
+        && data.salt is string && data.salt.size() <= 64
+        && data.resetPending is bool
+        && data.resetNote is string && data.resetNote.size() <= 300
+        && data.resetRequestedAtMs is number
+        && data.updatedAtMs is number
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll(['studentUid', 'studentName', 'topicId', 'topicTitle', 'repository', 'createdAt'])
+        && data.keys().hasOnly([
+          'studentUid', 'studentName', 'studentGroup', 'partnerName', 'linkedPrimaryId',
+          'topicId', 'topicTitle', 'repository', 'sourceKind',
+          'archiveName', 'archiveSizeBytes', 'hasArchiveBlob', 'archiveDocId', 'archiveFilesCount', 'archiveTreePreview',
+          'estimatedGrade', 'checkPassed', 'checkTotal', 'checkDetails',
+          'status', 'appliedGrade', 'appliedLabIndex',
+          'createdAtMs', 'updatedAtMs', 'createdAt'
+        ])
+        && data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && (!('studentGroup' in data) || (data.studentGroup is string && data.studentGroup.size() <= 120))
+        && (!('partnerName' in data) || data.partnerName == null || (data.partnerName is string && data.partnerName.size() <= 120))
+        && (!('linkedPrimaryId' in data) || data.linkedPrimaryId == null || (data.linkedPrimaryId is string && data.linkedPrimaryId.size() <= 128))
+        && data.topicId is string && data.topicId.size() >= 1 && data.topicId.size() <= 32
+        && data.topicTitle is string && data.topicTitle.size() >= 1 && data.topicTitle.size() <= 120
+        && data.repository is string && data.repository.size() >= 3 && data.repository.size() <= 400
+        && (!('sourceKind' in data) || data.sourceKind in ['github', 'files', 'archive', 'hybrid'])
+        && (!('archiveName' in data) || data.archiveName == null || (data.archiveName is string && data.archiveName.size() <= 160))
+        && (!('archiveSizeBytes' in data) || data.archiveSizeBytes == null || (data.archiveSizeBytes is number && data.archiveSizeBytes >= 0 && data.archiveSizeBytes <= 200000000))
+        && (!('hasArchiveBlob' in data) || data.hasArchiveBlob is bool)
+        && (!('archiveDocId' in data) || data.archiveDocId == null || (data.archiveDocId is string && data.archiveDocId.size() <= 128))
+        && (!('archiveFilesCount' in data) || data.archiveFilesCount == null || (data.archiveFilesCount is number && data.archiveFilesCount >= 0 && data.archiveFilesCount <= 5000))
+        && (!('archiveTreePreview' in data) || (data.archiveTreePreview is list && data.archiveTreePreview.size() <= 40))
+        && (!('estimatedGrade' in data) || data.estimatedGrade in [2, 3, 4, 5])
+        && (!('checkPassed' in data) || (data.checkPassed is number && data.checkPassed >= 0 && data.checkPassed <= 50))
+        && (!('checkTotal' in data) || (data.checkTotal is number && data.checkTotal >= 0 && data.checkTotal <= 50))
+        && (!('checkDetails' in data) || (data.checkDetails is list && data.checkDetails.size() <= 20))
+        && (!('status' in data) || data.status in ['pending', 'graded'])
+        && (!('appliedGrade' in data) || data.appliedGrade == null || (data.appliedGrade is string && data.appliedGrade.size() <= 32))
+        && (!('appliedLabIndex' in data) || data.appliedLabIndex == null || (data.appliedLabIndex is number && data.appliedLabIndex >= 0 && data.appliedLabIndex <= 30))
+        && (!('createdAtMs' in data) || data.createdAtMs is number)
+        && (!('updatedAtMs' in data) || data.updatedAtMs is number)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSubmissionArchive(data) {
+      return data.keys().hasAll([
+          'id', 'submissionId', 'studentUid', 'topicId',
+          'fileName', 'mimeType', 'sizeBytes', 'dataBase64', 'updatedAtMs', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'submissionId', 'studentUid', 'topicId',
+          'fileName', 'mimeType', 'sizeBytes', 'dataBase64', 'updatedAtMs', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.submissionId)
+        && data.id == data.submissionId
+        && data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128
+        && data.topicId is string && data.topicId.size() >= 1 && data.topicId.size() <= 32
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 120
+        && data.sizeBytes is number && data.sizeBytes >= 1 && data.sizeBytes <= 650000
+        && data.dataBase64 is string && data.dataBase64.size() >= 4 && data.dataBase64.size() <= 900000
+        && data.updatedAtMs is number
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFeedback(data) {
+      return data.keys().hasAll(['studentUid', 'studentName', 'idea', 'createdAt'])
+        && data.keys().hasOnly(['studentUid', 'studentName', 'idea', 'createdAt'])
+        && data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120
+        && data.idea is string && data.idea.size() >= 2 && data.idea.size() <= 1000
+        && data.createdAt is timestamp;
+    }
+
+    // Connection check path
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Конфигурация курса, тесты, вопросы, ведомость, таймер и колесо — читают все, меняет ТОЛЬКО преподаватель
+    match /it_course_config/{configId} {
+      allow get: if isValidConfigId(configId);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidConfigId(configId) && isValidCourseConfig(incoming());
+      allow delete: if isAdmin();
+    }
+
+    // Сессии тестирования IT-курса
+    match /it_test_sessions/{sessionId} {
+      allow get: if isValidId(sessionId);
+      allow list: if isAdmin();
+      allow create: if isValidId(sessionId)
+        && isValidTestSession(incoming())
+        && incoming().id == sessionId
+        && incoming().status == 'in_progress'
+        && incoming().violationsCount == 0
+        && (!('score' in incoming()) || incoming().score == null)
+        && (!('studentUid' in incoming()) || incoming().studentUid == null || (isSignedIn() && incoming().studentUid == request.auth.uid) || isStudentUid(incoming().studentUid));
+      allow update: if isValidId(sessionId)
+        && isValidTestSession(incoming())
+        && (
+          isAdmin() || (
+            existing().status != 'completed'
+            && incoming().id == existing().id
+            && incoming().studentName == existing().studentName
+            && incoming().group == existing().group
+            && incoming().testId == existing().testId
+            && incoming().startedAtMs == existing().startedAtMs
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'currentQuestion', 'answeredCount',
+              'violationsCount', 'violations', 'score', 'percentage',
+              'gradeLabel', 'timedOut', 'updatedAtMs', 'completedAtMs',
+              'sectionBreakdown', 'details'
+            ])
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // Логи нарушений во время тестирования
+    match /it_test_violations/{violationId} {
+      allow get, list, delete: if isAdmin();
+      allow create: if isValidId(violationId)
+        && isValidTestViolation(incoming())
+        && incoming().id == violationId
+        && exists(/databases/$(database)/documents/it_test_sessions/$(incoming().sessionId));
+    }
+
+    // Аккаунты студентов (ФИО + солёный SHA-256 хеш + запросы сброса пароля)
+    match /it_student_accounts/{accountId} {
+      allow get: if isValidId(accountId);
+      allow list: if isAdmin();
+      allow create: if isValidId(accountId)
+        && isValidStudentAccount(incoming())
+        && incoming().id == accountId
+        && incoming().resetPending == false;
+      allow update: if isValidId(accountId)
+        && isValidStudentAccount(incoming())
+        && (
+          isAdmin() || (
+            incoming().id == existing().id
+            && incoming().group == existing().group
+            && incoming().studentName == existing().studentName
+            && (
+              (existing().passwordHash == '' && incoming().diff(existing()).affectedKeys().hasOnly([
+                'passwordHash', 'salt', 'resetPending', 'resetNote', 'resetRequestedAtMs', 'updatedAtMs', 'updatedAt'
+              ]))
+              ||
+              (incoming().passwordHash == existing().passwordHash
+                && incoming().salt == existing().salt
+                && incoming().resetPending == true
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'resetPending', 'resetNote', 'resetRequestedAtMs', 'updatedAtMs'
+                ]))
+            )
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // Сданные лабораторные работы (ссылка/архив + соавтор + результаты автопроверки)
+    match /it_submissions/{submissionId} {
+      allow get: if isValidId(submissionId);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+      allow create: if isValidId(submissionId)
+        && isValidSubmission(incoming())
+        && incoming().status == 'pending'
+        && incoming().appliedGrade == null
+        && incoming().appliedLabIndex == null
+        && incoming().createdAt == request.time
+        && (
+          (isSignedIn() && incoming().studentUid == request.auth.uid) ||
+          (isStudentUid(incoming().studentUid) && submissionId == ('sub_' + incoming().topicId + '_' + incoming().studentUid))
+        );
+      allow update: if isValidId(submissionId)
+        && isValidSubmission(incoming())
+        && incoming().studentUid == existing().studentUid
+        && (
+          isAdmin() || (
+            isStudentUid(existing().studentUid)
+            && incoming().topicId == existing().topicId
+            && incoming().status == 'pending'
+            && incoming().appliedGrade == null
+            && incoming().appliedLabIndex == null
+            && incoming().createdAt == request.time
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // Прикреплённые архивы работ (до ~600 КБ) для скачивания преподавателем
+    match /it_submission_archives/{archiveId} {
+      allow get: if isValidId(archiveId);
+      allow list: if isAdmin();
+      allow create: if isValidId(archiveId)
+        && isValidSubmissionArchive(incoming())
+        && incoming().id == archiveId
+        && incoming().createdAt == request.time
+        && (
+          (isSignedIn() && incoming().studentUid == request.auth.uid) ||
+          (isStudentUid(incoming().studentUid) && archiveId == ('sub_' + incoming().topicId + '_' + incoming().studentUid))
+        );
+      allow update: if isValidId(archiveId)
+        && isValidSubmissionArchive(incoming())
+        && incoming().studentUid == existing().studentUid
+        && (
+          isAdmin() || (
+            isStudentUid(existing().studentUid)
+            && incoming().topicId == existing().topicId
+            && incoming().createdAt == request.time
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // Идеи уроков от студентов
+    match /it_feedback/{feedbackId} {
+      allow get: if isValidId(feedbackId) && (isAdmin() || (isSignedIn() && existing().studentUid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.studentUid == request.auth.uid);
+      allow create: if isValidId(feedbackId)
+        && isValidFeedback(incoming())
+        && incoming().createdAt == request.time
+        && ((isSignedIn() && incoming().studentUid == request.auth.uid) || isStudentUid(incoming().studentUid));
+      allow delete: if isAdmin();
+    }
+
+    // Реестр администраторов
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list, write: if false;
+    }
+
+    // Global Safety Net: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
